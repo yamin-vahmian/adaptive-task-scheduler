@@ -5,6 +5,6 @@ type: software
 authors:
   - family-names: Vahmian
     given-names: Yamin
-version: 1.0.0
+version: 1.0.1
 license: MIT
 repository-code: "https://github.com/yamin-vahmian/adaptive-task-scheduler"

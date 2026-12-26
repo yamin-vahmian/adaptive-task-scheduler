@@ -3,6 +3,7 @@ const labels = {adaptive:'Adaptive',fcfs:'FCFS',sjf:'SJF',edf:'EDF',critical:'Cr
 const seconds = n => n.toFixed(2)+' s'
 const percent = n => (100*n).toFixed(1)+'%'
 let demo, key, timer
+let selection = 0
 async function api(path, body) {
   const response = await fetch(path, body ? {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)} : {})
   const data = await response.json()
@@ -55,22 +56,36 @@ function render(run) {
   graph(tasks)
   el('tasks').innerHTML=tasks.map(t=>{
     const records=attempts.filter(a=>a.task===t.id)
-    return `<tr><td>${t.id}</td><td>${t.kind||'delay'}</td><td>${t.priority}</td><td>${seconds(t.deadline)}</td><td>${records.length}</td><td>${records.at(-1)?.result??'—'}</td><td>${t.state}</td></tr>`
+    const last = records.at(-1)
+    const result = last?.result_decimal ?? last?.result ?? '—'
+    return `<tr><td>${t.id}</td><td>${t.kind||'delay'}</td><td>${t.priority}</td><td>${seconds(t.deadline)}</td><td>${records.length}</td><td>${result}</td><td>${t.state}</td></tr>`
   }).join('')
 }
-async function compare(tasks) {
-  const rows=await api('/compare',{tasks:tasks.map(({state,...t})=>t)})
+async function compare(body, version) {
+  const rows = await api('/compare', body)
+  if (version !== selection) return
   const max=Math.max(...rows.map(r=>r.makespan))
   el('compare').innerHTML=rows.map(r=>`<tr><td style="--width:${100*r.makespan/max}%">${labels[r.policy]}</td><td>${r.makespan.toFixed(2)}</td><td>${r.completed?percent(r.miss_rate):'—'}</td></tr>`).join('')
 }
-async function load(id,first=true) {
+async function load(id) {
   clearTimeout(timer)
-  key=id
-  const run=await api('/runs/'+id)
-  if (key!==id) return
-  render(run)
-  if (first) compare(run.tasks).catch(report)
-  if (run.state==='active') timer=setTimeout(()=>load(id,false).catch(report),250)
+  const version = ++selection
+  el('compare').innerHTML = ''
+  el('error').textContent = ''
+
+  function showError(error) {
+    if (version === selection) report(error)
+  }
+
+  async function refresh() {
+    const run = await api('/runs/' + id)
+    if (version !== selection) return
+    key = id
+    render(run)
+    if (run.state === 'active') timer = setTimeout(() => refresh().catch(showError), 250)
+  }
+
+  await Promise.all([refresh(), compare({run_id: id}, version)]).catch(showError)
 }
 async function recent() {
   const runs=await api('/runs')
@@ -78,7 +93,9 @@ async function recent() {
   if (runs.length) await load(runs[0].id)
   else {
     render({tasks:demo.tasks.map(t=>({...t,state:'waiting'})),metrics:{},workers:demo.workers,attempts:[]})
-    await compare(demo.tasks)
+    await compare({tasks: demo.tasks}, selection).catch(error => {
+      if (selection === 0) report(error)
+    })
   }
 }
 el('history').onchange=e=>load(e.target.value).catch(report)

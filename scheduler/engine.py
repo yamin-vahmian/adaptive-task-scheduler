@@ -91,7 +91,7 @@ class Engine:
                     stack.extend(self.graph.children[node])
 
     def outage(self, i, now, seconds):
-        self.offline[i] = now + seconds
+        self.offline[i] = max(self.offline.get(i, now), now + seconds)
         if i in self.running:
             self.finish(i, now, "lost")
 

@@ -1,9 +1,12 @@
+import json
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier, Event
 from time import monotonic, sleep
 
 import pytest
 
 from scheduler.api import create_app
-from scheduler.runtime import Records
+from scheduler.runtime import Records, Run
 
 
 @pytest.fixture
@@ -134,3 +137,122 @@ def test_bad_requests(app):
     )
     assert client.post("/runs", json={"tasks": [{"id": "a"}] * 101}).status_code == 400
     assert client.post("/runs", json={"tasks": ["a" * 140000]}).status_code == 413
+
+
+@pytest.mark.parametrize("units", [4999, 5000])
+def test_exact_result(app, units):
+    client = app.test_client()
+    key = client.post(
+        "/runs", json={"tasks": [{"id": "a", "kind": "squares", "units": units}]}
+    ).json["id"]
+    attempt = finish(app, key)["attempts"][0]
+    n = units * 1000
+    expected = n * (n - 1) * (2 * n - 1) // 6
+    assert attempt["result"] == expected
+    assert attempt["result_decimal"] == str(expected)
+
+
+@pytest.mark.parametrize("state", ["active", "finished"])
+def test_legacy_result_without_migration(app, state):
+    records = app.extensions["scheduler"].records
+    value = 41641659171333666500
+    snapshot = {"id": "old", "state": state, "attempts": [{"result": value}, {}]}
+    records.save(snapshot)
+    attempts = app.test_client().get("/runs/old").json["attempts"]
+    assert attempts == [{"result": value, "result_decimal": str(value)}, {}]
+    assert records.get("old") == snapshot
+
+
+def test_accepted_outage_drained_on_last_poll(app, monkeypatch):
+    ready, release = Event(), Event()
+    apply_outages = Run.apply_outages
+
+    def pause(self, now, closing=False):
+        if self.engine.done:
+            ready.set()
+            assert release.wait(5)
+        apply_outages(self, now, closing)
+
+    monkeypatch.setattr(Run, "apply_outages", pause)
+    client = app.test_client()
+    key = client.post("/runs", json={"tasks": [{"id": "a", "units": 1}]}).json["id"]
+    try:
+        assert ready.wait(5)
+        assert client.post(f"/runs/{key}/workers/0/fail", json={}).status_code == 202
+    finally:
+        release.set()
+    assert finish(app, key)["workers"][0]["offline"]
+
+
+def test_final_snapshot_rejects_outage(app, monkeypatch):
+    saving, release = Event(), Event()
+    snapshot = Run.snapshot
+
+    def pause(self, now, state):
+        if state == "finished":
+            saving.set()
+            assert release.wait(5)
+        snapshot(self, now, state)
+
+    monkeypatch.setattr(Run, "snapshot", pause)
+    client = app.test_client()
+    key = client.post("/runs", json={"tasks": [{"id": "a", "units": 1}]}).json["id"]
+    try:
+        assert saving.wait(5)
+        assert client.post(f"/runs/{key}/workers/0/fail", json={}).status_code == 409
+    finally:
+        release.set()
+    assert not finish(app, key)["workers"][0]["offline"]
+
+
+def test_simultaneous_admission(app, monkeypatch):
+    start, release = Barrier(8), Event()
+    execute = Run.execute
+
+    def pause(self):
+        assert release.wait(5)
+        execute(self)
+
+    def submit():
+        with app.test_client() as client:
+            start.wait(5)
+            return client.post("/runs", json={"tasks": [{"id": "a", "units": 1}]})
+
+    monkeypatch.setattr(Run, "execute", pause)
+    try:
+        with ThreadPoolExecutor(8) as pool:
+            submissions = [pool.submit(submit) for _ in range(8)]
+            responses = [f.result() for f in submissions]
+    finally:
+        release.set()
+    assert sorted(r.status_code for r in responses) == [202] + [409] * 7
+    key = next(r.json["id"] for r in responses if r.status_code == 202)
+    finish(app, key)
+
+
+def test_compare_dense_run(app):
+    client = app.test_client()
+    tasks = []
+    for i in range(100):
+        tasks.append(
+            {"id": str(i).zfill(22), "units": 1, "parents": [t["id"] for t in tasks]}
+        )
+    body = json.dumps({"tasks": tasks}, separators=(",", ":"))
+    response = client.post("/runs", data=body, content_type="application/json")
+    assert response.status_code == 202
+    key = response.json["id"]
+    stored = finish(app, key)["tasks"]
+    for task in stored:
+        del task["state"]
+    expanded = json.dumps({"tasks": stored}, separators=(",", ":"))
+    assert (
+        client.post(
+            "/compare", data=expanded, content_type="application/json"
+        ).status_code
+        == 413
+    )
+    rows = client.post("/compare", json={"run_id": key}).json
+    assert len(rows) == 6 and all(row["completed"] == 100 for row in rows)
+    assert client.post("/compare", json={"run_id": "missing"}).status_code == 404
+    assert client.post("/compare", json={"run_id": None}).status_code == 400
+    assert client.post("/compare", json={"run_id": key, "tasks": []}).status_code == 400

@@ -108,7 +108,13 @@ def create_app(path="runs.sqlite"):
 
     @app.get("/runs/<key>")
     def detail(key):
-        return service.records.get(key) or ({"error": "Unknown run"}, 404)
+        run = service.records.get(key)
+        if run is None:
+            return {"error": "Unknown run"}, 404
+        for attempt in run["attempts"]:
+            if attempt.get("result") is not None:
+                attempt["result_decimal"] = str(attempt["result"])
+        return run
 
     @app.post("/runs/<key>/workers/<int:i>/fail")
     def fail(key, i):
@@ -116,14 +122,23 @@ def create_app(path="runs.sqlite"):
             raise ValueError("Expected a valid worker and an empty JSON object")
         with service.lock:
             current = service.current
-            if not current or current.id != key or not current.thread.is_alive():
+            if not current or current.id != key or not current.request_outage(i):
                 return {"error": "Run inactive"}, 409
-            current.commands.put(i)
         return {"offline_seconds": 3}, 202
 
     @app.post("/compare")
     def compare():
-        tasks, _ = parse(request.get_json())
+        data = request.get_json()
+        if isinstance(data, dict) and set(data) == {"run_id"}:
+            if not isinstance(data["run_id"], str):
+                raise ValueError("Expected a run ID")
+            run = service.records.get(data["run_id"])
+            if run is None:
+                return {"error": "Unknown run"}, 404
+            data = {"tasks": run["tasks"]}
+            for task in data["tasks"]:
+                task.pop("state", None)
+        tasks, _ = parse(data)
         durations = {
             t.id: t.units / 1000 if t.kind == "delay" else t.estimate for t in tasks
         }

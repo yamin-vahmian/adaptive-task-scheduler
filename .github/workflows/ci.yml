@@ -17,6 +17,8 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: python -m pytest -q
+      - run: node --test tests/dashboard.test.js
+        if: matrix.python == '3.12'
   container:
     runs-on: ubuntu-latest
     steps:

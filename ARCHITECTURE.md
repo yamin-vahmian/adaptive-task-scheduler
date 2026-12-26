@@ -10,13 +10,13 @@ Browser or HTTP client → Flask → Service → Run thread → Python child pro
 
 ## Ownership and recovery
 
-A service lock serializes batch admission. A single coordinator owns all mutable scheduling state. It routes ready tasks through grouped queues and receives concurrent failure requests through a thread-safe queue. Only the coordinator mutates heaps, deques, worker leases and dependency counters. Browser reads use independent SQLite connections.
+A service lock serializes batch admission. A single coordinator owns all mutable scheduling state. It routes ready tasks through grouped queues and collects worker failure requests under a per-run lock. The coordinator holds that lock while applying pending outages and closes admission to further outages before writing the final snapshot. Only the coordinator mutates heaps, deques, worker leases and dependency counters. Browser reads use independent SQLite connections.
 
 The local backend launches a fresh isolated-mode interpreter with a fixed script, workload name and integer size. Child processes can execute Python on separate cores. The coordinator polls roughly every 10 ms. Attempt intervals include startup, detection delay and any time spent saving records. Timeout means the coordinator has not observed completion before the cutoff. It kills and reaps outstanding children at timeout. An unsuccessful exit records failure, and a signal records loss. The next attempt uses a fresh process. Injecting an outage terminates any current attempt and excludes the logical worker for three seconds. A task may immediately retry elsewhere. A run can finish before an idle worker returns.
 
 Tasks move from waiting to ready to running. Success releases outgoing edges. Timeout, loss and failure consume attempts. Exhaustion marks the task failed and traverses descendants iteratively to mark them blocked. Unrelated tasks continue. Finished means all tasks are terminal, including failures and blocked tasks.
 
-The simulator advances to the earliest completion, timeout, release, outage or recovery. At ties it processes completions by worker index, applies outages and then dispatches. Supplied durations are external to policy decisions. A duration exactly equal to its timeout succeeds in simulation. There is no polling delay.
+The simulator advances to the earliest completion, timeout, release, outage or recovery. At ties it processes completions by worker index, applies outages and then dispatches. Supplied durations are external to policy decisions. A duration exactly equal to its timeout succeeds in simulation. Overlapping outages on the same worker keep the later recovery time. There is no polling delay.
 
 The database stores one JSON snapshot per run, updated about every 100 ms and on termination. It includes normalized inputs, task states, attempt intervals, worker assignments, integer results, capacity and metrics. Restart marks active snapshots interrupted. Their contents reflect the last checkpoint. There is no restart replay or exactly-once guarantee. Run only one service per database. Delete an unneeded database only while stopped.
 
@@ -30,8 +30,10 @@ Send JSON with Content-Type application/json. All worker indices in HTTP paths a
 | POST /runs | Body contains tasks and optionally policy. Returns 202 and an id, or 409 while busy. |
 | GET /runs | Latest 20 run IDs, policies and states |
 | GET /runs/{id} | Full snapshot or 404 |
-| POST /runs/{id}/workers/{index}/fail | Send an empty JSON object. Returns 202 when queued, or 409 for inactive runs. |
-| POST /compare | Same task list. Runs every policy in virtual time. Delay uses units in milliseconds. Other jobs use estimates. No outages. |
+| POST /runs/{id}/workers/{index}/fail | Send an empty JSON object. Returns 202 when queued, or 409 once the run starts finalizing or is inactive. |
+| POST /compare | Send a task list as for POST /runs or send only `{"run_id":"<id>"}` to use stored inputs (404 for an unknown run). Runs every policy in virtual time. Delay uses units in milliseconds. Other jobs use estimates. No outages. |
+
+For successful attempts, GET /runs/{id} returns both the numeric `result` and its exact decimal string `result_decimal`. The server derives the string when reading the snapshot, including for existing databases. The dashboard displays this string to avoid rounding large integers. It compares saved runs by ID so that expanded defaults never increase the request body. Changing runs clears the table and discards responses for earlier selections.
 
 Input errors return 400, oversized requests 413 and unsupported media types 415. Limit requests to 128 KiB and 1–100 tasks. Choose fcfs, sjf, edf, critical, steal or adaptive (default).
 

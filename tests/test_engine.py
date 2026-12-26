@@ -133,3 +133,12 @@ def test_adaptation_changes_selection():
 def test_depth_without_recursion():
     tasks = [Task(str(i), (str(i - 1),) if i else ()) for i in range(2000)]
     assert Graph(tasks).path["0"] == pytest.approx(200)
+
+
+@pytest.mark.parametrize("length,recovery", [(1, 10), (12, 13)])
+def test_overlapping_outages(length, recovery):
+    engine, end = simulate(
+        [Task("a")], "fcfs", ONE, {"a": 1}, [(0, 0, 10), (1, 0, length)]
+    )
+    assert engine.history[0]["start"] == recovery
+    assert end == recovery + 1

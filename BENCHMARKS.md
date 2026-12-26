@@ -45,6 +45,8 @@ Each bar averages 18 trials equally. At 100 tasks, critical path had the shortes
 | Work stealing |2259.24|928.08|4.87|226.96|32.7|48.6|96.11|28.39|
 | Adaptive |2226.51|899.07|4.86|192.42|26.6|49.1|83.33|28.32|
 
+For the 10,000-task wide workloads, we summed the time four-slot workers spent on tasks requesting fewer than four slots and divided by the number of four-slot workers in each trial. Across six trials per policy, this averaged 533.31 simulated seconds under adaptive scheduling and 22.13 under FCFS. Only these workers could run four-slot tasks. Competition for their time helps explain the longer adaptive makespan. Adaptive reduced deadline misses on wide graphs, but missed more deadlines than FCFS on tree and mesh graphs at this size.
+
 ## Local processes
 
 [All 18 measurements](benchmarks/local.csv) use the real service and temporary SQLite storage. Each policy runs 24 independent sum-of-squares jobs three times. The order rotates one position per repetition. Inputs cycle through 100,000, 150,000, 200,000 and 250,000 integers. CPU requests alternate one and two. Deadlines are 0.5 s. The benchmark verifies each integer result against the closed-form sum. End-to-end time includes submission, final persistence and joining the coordinator. Makespan uses the coordinator clock.

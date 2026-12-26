@@ -5,7 +5,6 @@ import subprocess
 import sys
 from dataclasses import asdict
 from pathlib import Path
-from queue import Empty, Queue
 from threading import Lock, Thread
 from time import monotonic, sleep
 from uuid import uuid4
@@ -63,7 +62,9 @@ class Run:
         self.id = uuid4().hex
         self.engine = Engine(tasks, policy, POOL)
         self.records = records
-        self.commands = Queue()
+        self.command_lock = Lock()
+        self.commands = []
+        self.accepting = True
         self.processes = {}
         self.thread = Thread(target=self.execute, daemon=True)
         self.snapshot(0, "active")
@@ -87,6 +88,13 @@ class Run:
                 "metrics": e.metrics(now),
             }
         )
+
+    def request_outage(self, worker):
+        with self.command_lock:
+            if not self.accepting:
+                return False
+            self.commands.append(worker)
+            return True
 
     def poll(self, now):
         for i, p in list(self.processes.items()):
@@ -112,15 +120,20 @@ class Run:
             del self.processes[i]
             self.engine.finish(i, now, state, result)
             logger.info(json.dumps(dict(run=self.id, **a)))
-        while True:
-            try:
-                i = self.commands.get_nowait()
-            except Empty:
-                break
-            if i in self.processes:
-                stop(self.processes.pop(i))
-            self.engine.outage(i, now, 3)
-            logger.info(json.dumps({"run": self.id, "event": "outage", "worker": i}))
+        self.apply_outages(now)
+
+    def apply_outages(self, now, closing=False):
+        with self.command_lock:
+            commands, self.commands = self.commands, []
+            for i in commands:
+                if i in self.processes:
+                    stop(self.processes.pop(i))
+                self.engine.outage(i, now, 3)
+                logger.info(
+                    json.dumps({"run": self.id, "event": "outage", "worker": i})
+                )
+            if closing or self.engine.done:
+                self.accepting = False
 
     def execute(self):
         start = monotonic()
@@ -149,6 +162,7 @@ class Run:
                     saved = now
                 sleep(0.01)
         except Exception:
+            self.apply_outages(monotonic() - start, closing=True)
             logger.exception(json.dumps({"run": self.id, "event": "aborted"}))
             self.snapshot(monotonic() - start, "interrupted")
         finally:

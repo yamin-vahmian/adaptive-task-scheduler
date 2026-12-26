@@ -20,7 +20,7 @@ The checked-in measurements used CPython 3.9.6 on macOS 27.0.1, Apple M4 Pro, ar
 - For N tasks, releases are uniform on [0, N/30]. Absolute deadlines add a uniform offset from 0.02N to 0.25N. Priorities range from 0 through 3.
 - CPU requests are sampled from (1, 1, 2, 4) and memory from (1, 2, 4, 6) GiB. Four-slot tasks contend for one worker per four-worker pool.
 - Estimates are uniform from 0.1 to 1 second. Durations multiply estimates by a uniform factor from 0.6 to 1.4 and by 0.8 for delay or 1.6 for squares. Both classes are equally likely. These are synthetic service times.
-- Worker index 2 goes offline at 0.08N for 0.02N seconds. A running job loses its work and restarts from zero. Each job allows three retries. All trials completed every task.
+- Worker index 2 goes offline at 0.08N for 0.02N seconds. A running job loses its work and restarts from zero. Each job allows three retries. All 1,198,800 simulated tasks completed. The 324 outages interrupted 312 attempts. In the other 12 trials the worker was idle at the outage.
 
 ## Metrics
 
@@ -32,7 +32,7 @@ Dispatch milliseconds measure host time inside Engine.dispatch, including releas
 
 ![Deadline miss rates in three workload sizes](docs/miss_rate.svg)
 
-Each bar averages 18 trials equally. At 100 tasks, critical path had the shortest mean makespan (20.00 s). FCFS led at 1,000 (188.54 s) and 10,000 (1,845.66 s). EDF had the lowest mean deadline miss rate at every size. At 10,000 tasks adaptive reduced misses relative to FCFS but took longer and used more dispatch time. SJF yielded the shortest mean completion time and queue delay at this size.
+Each bar averages 18 trials equally. At 100 tasks, critical path had the shortest mean makespan (20.00 s). FCFS led at 1,000 (188.53 s) and 10,000 (1,845.66 s). EDF had the lowest mean deadline miss rate at every size. At 10,000 tasks adaptive reduced misses relative to FCFS but took longer and used more dispatch time. SJF yielded the shortest mean completion time and queue delay at this size.
 
 ### Means for 10,000 tasks
 

@@ -49,7 +49,7 @@ class Task:
             (self.memory, 1, 256),
             (self.retries, 0, 3),
         ]:
-            if type(value) != int or not low <= value <= high:
+            if type(value) is not int or not low <= value <= high:
                 raise ValueError("Invalid integer task parameter")
         for value in [self.estimate, self.arrival, self.deadline, self.timeout]:
             if (

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Adaptive scheduler · Run monitor</title>
+<link rel="stylesheet" href="/static/style.css">
+<header><div><svg width="32" height="32" viewBox="0 0 32 32" fill="#5ce1c3"><path d="M1 3h17v6H1zm7 10h23v6H8zM1 23h22v6H1z"/></svg>Adaptive scheduler<span>Local execution</span></div></header>
+<main>
+<div class="row"><div><h1>Run monitor</h1><div id="subtitle"></div></div>
+<div class="controls"><select aria-label="Scheduling policy" id="policy"></select><button id="start">▶ &nbsp; Run demo</button></div></div>
+<p role="alert" id="error"></p>
+<section id="metrics"></section>
+<div class="grid">
+<section><div class="row"><h2>Execution timeline</h2><small id="clock"></small></div>
+<div id="timeline"></div>
+<div class="legend"><i class="done"></i>Completed<i class="running"></i>Running<i class="lost"></i>Lost or failed</div>
+</section>
+<section><div class="row"><h2>Worker pool</h2><small>Reserved / total</small></div><div id="workers"></div></section>
+<section><div class="row"><h2>Dependencies</h2><small>Parent → child</small></div><div id="graph"></div></section>
+<section><div class="row"><h2>Policy comparison</h2><small>Simulation</small></div><p>Same tasks without outages or process startup.</p><table><thead><tr><th>Policy</th><th>Span (s)</th><th>Missed</th></tr></thead><tbody id="compare"></tbody></table></section>
+</div>
+<section><div class="row"><h2>Task records</h2><select aria-label="Run history" id="history"></select></div><div class="scroll"><table><thead><tr><th>Task</th><th>Workload</th><th>Priority</th><th>Deadline</th><th>Attempts</th><th>Result</th><th>Status</th></tr></thead><tbody id="tasks"></tbody></table></div></section>
+</main>
+<script src="/static/app.js"></script>
+</html>

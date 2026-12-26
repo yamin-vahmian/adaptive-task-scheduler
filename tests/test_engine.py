@@ -114,3 +114,22 @@ def test_timeout_blocks_join():
     e, end = simulate(tasks, "edf", ONE, {"a": 1, "d": 1})
     assert end == 6 and e.counts["a"] == 2
     assert e.status == {"a": "failed", "b": "blocked", "c": "blocked", "d": "done"}
+
+
+def test_adaptation_changes_selection():
+    tasks = [
+        Task("training", kind="squares", estimate=1),
+        Task("short", kind="squares", estimate=1, arrival=4),
+        Task("long", estimate=1.5, arrival=4),
+    ]
+    engine = Engine(tasks, "adaptive", ONE)
+    engine.dispatch(0)
+    engine.finish(0, 4, "done")
+    assert engine.dispatch(4)[0][1].id == "long"
+    fresh = Engine(tasks[1:], "adaptive", ONE)
+    assert fresh.dispatch(4)[0][1].id == "short"
+
+
+def test_depth_without_recursion():
+    tasks = [Task(str(i), (str(i - 1),) if i else ()) for i in range(2000)]
+    assert Graph(tasks).path["0"] == pytest.approx(200)

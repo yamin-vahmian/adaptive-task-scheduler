@@ -120,3 +120,17 @@ def test_compare(app):
     assert len(rows) == 6
     assert all(r["completed"] == 16 for r in rows)
     assert not client.get("/runs").json
+
+
+def test_bad_requests(app):
+    client = app.test_client()
+    assert client.post("/runs", data="ls").status_code == 415
+    assert client.post("/runs", json={"tasks": []}).status_code == 400
+    assert (
+        client.post(
+            "/runs", json={"tasks": [{"id": "a"}], "policy": "other"}
+        ).status_code
+        == 400
+    )
+    assert client.post("/runs", json={"tasks": [{"id": "a"}] * 101}).status_code == 400
+    assert client.post("/runs", json={"tasks": ["a" * 140000]}).status_code == 413

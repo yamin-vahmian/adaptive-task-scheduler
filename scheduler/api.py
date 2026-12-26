@@ -17,9 +17,9 @@ def demo():
     for index in range(16):
         layer, col = divmod(index, 4)
         name = ["Read", "Map", "Join", "Save"][layer]
-        parents = [tasks[index - 4].id] if layer else []
+        parents = [tasks[index - 4]["id"]] if layer else []
         if layer == 2:
-            parents.append(tasks[4 + (col + 1) % 4].id)
+            parents.append(tasks[4 + (col + 1) % 4]["id"])
         duration = [
             1400,
             2300,

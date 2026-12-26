@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "Please cite this software if you use it in your work."
+title: "Adaptive Resource-Aware Task Scheduling Engine"
+type: software
+authors:
+  - family-names: Vahmian
+    given-names: Yamin
+version: 1.0.0
+license: MIT
+repository-code: "https://github.com/yamin-vahmian/adaptive-task-scheduler"

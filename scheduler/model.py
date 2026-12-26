@@ -1,7 +1,7 @@
+import re
 from collections import deque
 from dataclasses import dataclass
 from math import isfinite
-import re
 
 
 @dataclass(frozen=True)

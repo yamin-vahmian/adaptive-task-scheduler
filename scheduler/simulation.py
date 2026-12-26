@@ -1,4 +1,5 @@
 from collections import deque
+
 from .engine import Engine
 
 
@@ -8,7 +9,7 @@ def simulate(tasks, policy, workers, durations, outages=()):
     ends = {}
     now = 0.0
     while not engine.done:
-        for i in sorted(list(ends)):
+        for i in sorted(ends):
             end, state = ends[i]
             if end <= now:
                 engine.finish(i, now, state)

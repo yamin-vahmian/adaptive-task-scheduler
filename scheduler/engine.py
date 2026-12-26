@@ -1,5 +1,6 @@
 from heapq import heapify, heappop
 from time import perf_counter
+
 from .model import Graph, Task, Worker
 from .policy import ReadyQueue
 
@@ -48,13 +49,13 @@ class Engine:
             if t:
                 self.status[t.id] = "running"
                 self.counts[t.id] += 1
-                attempt = dict(
-                    task=t.id,
-                    worker=i,
-                    start=now,
-                    wait=now - self.queued[t.id],
-                    state="running",
-                )
+                attempt = {
+                    "task": t.id,
+                    "worker": i,
+                    "start": now,
+                    "wait": now - self.queued[t.id],
+                    "state": "running",
+                }
                 self.running[i] = attempt
                 self.history.append(attempt)
                 new.append((i, t))
@@ -102,23 +103,25 @@ class Engine:
         tasks = self.graph.tasks
         n = len(self.completed)
         duration = max(now, 1e-9)
-        return dict(
-            makespan=now,
-            completed=n,
-            queued=self.ready.size,
-            mean_completion=sum(
+        return {
+            "makespan": now,
+            "completed": n,
+            "queued": self.ready.size,
+            "mean_completion": sum(
                 end - tasks[k].arrival for k, end in self.completed.items()
             )
             / max(n, 1),
-            throughput=n / duration,
-            miss_rate=sum(end > tasks[k].deadline for k, end in self.completed.items())
+            "throughput": n / duration,
+            "miss_rate": sum(
+                end > tasks[k].deadline for k, end in self.completed.items()
+            )
             / max(n, 1),
-            queue_latency=sum(a["wait"] for a in self.history)
+            "queue_latency": sum(a["wait"] for a in self.history)
             / max(len(self.history), 1),
-            utilization=sum(
+            "utilization": sum(
                 (a.get("end", now) - a["start"]) * tasks[a["task"]].cpu
                 for a in self.history
             )
             / (duration * sum(w.cpu for w in self.workers)),
-            dispatch_ms=self.overhead * 1000,
-        )
+            "dispatch_ms": self.overhead * 1000,
+        }

@@ -1,6 +1,7 @@
 from collections import defaultdict, deque
-from heapq import heappush, heappop
+from heapq import heappop, heappush
 from itertools import count
+
 from .model import Graph, Task, Worker
 
 POLICIES = ("fcfs", "sjf", "edf", "critical", "steal", "adaptive")
